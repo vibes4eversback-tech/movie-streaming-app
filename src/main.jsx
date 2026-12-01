@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, ArrowRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Compass, Film, Heart, Info, Menu, MessageCircle, MonitorPlay, Play, Plus, Search, Sparkles, Star, Tv, Users, Volume2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Compass, Download, Film, Heart, Info, Menu, MessageCircle, MonitorPlay, Play, Plus, Search, Sparkles, Star, Tv, Users, Volume2, X } from 'lucide-react';
 import './remake.css';
 
 const API_KEY = 'fb7bb23f03b6994dafc674c074d01761';
@@ -107,6 +107,37 @@ function Carousel({ title, eyebrow, items = [], type = 'movie', onOpen, savedIds
     <div className={`poster-track ${ranked ? 'ranked-track' : ''} ${progressMode ? 'progress-track' : ''}`} id={id}>{uniqueItems.map((item, index) => <PosterCard key={`${item.media_type || type}-${item.id}-${titleKey(item)}`} item={item} index={index} rank={ranked ? String(index + 1).padStart(2, '0') : null} type={item.media_type || type} onOpen={onOpen} saved={savedIds.includes(item.id)} onSave={onSave}/>)}</div></section>;
 }
 
+function MovieDownloads({ item }) {
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setBusy(true); setError(''); setData(null);
+    fetch(`https://dl.vidsrc.party/api/download/movie/${item.id}`)
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok || result.error) throw new Error(result.error || 'Downloads are unavailable for this title.');
+        return result;
+      })
+      .then(result => { if (active) setData(result); })
+      .catch(err => { if (active) setError(err.message || 'Downloads are unavailable for this title.'); })
+      .finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [item.id]);
+  return <section className="download-area"><div className="download-heading"><div><p className="eyebrow">TAKE IT WITH YOU</p><h2>Movie downloads</h2></div><Download size={21}/></div>
+    {busy ? <p className="download-state">Checking available formats…</p> : error ? <p className="download-state">{error}</p> : data?.downloads?.length ? <>
+      <div className="download-options">{data.downloads.map((file, index) => <div className="download-option" key={`${file.quality}-${index}`}><div><strong>{file.quality || `${file.height}p`}</strong><span>{file.sizeLabel || 'Size varies'}{file.width && file.height ? ` · ${file.width} × ${file.height}` : ''}</span></div><div className="download-links">{file.mp4 && <a href={file.mp4} target="_blank" rel="noopener noreferrer">MP4 <Download size={13}/></a>}{file.mkv && <a href={file.mkv} target="_blank" rel="noopener noreferrer">MKV <Download size={13}/></a>}</div></div>)}</div>
+      {!!data.audio?.length && <p className="download-meta">Audio: {data.audio.map(track => track.label || track.lang).filter(Boolean).join(', ')}</p>}
+      {!!data.subtitles?.length && <p className="download-meta">Subtitles: {data.subtitles.map(track => track.label || track.lang).filter(Boolean).join(', ')}</p>}
+    </> : <p className="download-state">No download formats are listed for this movie yet.</p>}
+  </section>;
+}
+
+function WelcomeModal({ onDismiss }) {
+  return <div className="welcome-backdrop"><section className="welcome-dialog" role="dialog" aria-modal="true" aria-labelledby="welcome-title"><div className="welcome-mark" aria-hidden="true">V</div><p className="eyebrow">WELCOME TO VERILABS</p><h1 id="welcome-title">Hello, old and new Verilabs members.</h1><p className="welcome-copy">This is your new home. Hope u like it. Oh, and join the Discord.</p><a className="welcome-join" href="https://discord.gg/BT5jGjAwZa" target="_blank" rel="noopener noreferrer" onClick={onDismiss}>Join the Discord <ArrowRight size={17}/></a><button className="welcome-continue" onClick={onDismiss}>Maybe later · Continue to site</button></section></div>;
+}
+
 function SearchOverlay({ onClose, onOpen, savedIds, onSave }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -140,12 +171,13 @@ function DetailPage({ item, type, onBack, onPlay, saved, onSave }) {
   return <main className="detail-page"><div className="detail-backdrop" style={{ backgroundImage: `linear-gradient(90deg, rgba(15,15,14,.98) 0%, rgba(15,15,14,.88) 37%, rgba(15,15,14,.33) 72%, rgba(15,15,14,.34) 100%),linear-gradient(0deg,#10100f 0%,transparent 58%),url('${heroImage}')` }}/><div className="detail-top"><button className="back-button" onClick={onBack}><ArrowLeft size={17}/> <span>Back to discover</span></button><span className="detail-brand">Verilabs<span>®</span></span><button className={`detail-save ${saved ? 'active' : ''}`} onClick={() => onSave(item, isShow ? 'tv' : 'movie')}>{saved ? <Check size={15}/> : <Bookmark size={15}/>}<span>{saved ? 'In your list' : 'Add to list'}</span></button></div>
     <div className="detail-hero-copy"><p className="eyebrow">{isShow ? 'THE SERIES' : 'FEATURED FILM'} <span className="tiny-spark">✳</span></p><h1>{title}</h1><div className="detail-stats"><span className="rating-stars"><Star size={13} fill="currentColor"/>{details.vote_average?.toFixed(1) || '—'}</span><span>{year(details)}</span><span>{isShow ? `${details.number_of_seasons || '—'} season${details.number_of_seasons === 1 ? '' : 's'}` : (details.runtime ? `${Math.floor(details.runtime / 60)}h ${details.runtime % 60}m` : 'Feature')}</span><span className="quality-chip">HD</span></div><p className="detail-overview">{details.overview || 'A story waiting to be discovered. Settle in and press play.'}</p><div className="detail-genres">{genresList.slice(0, 3).map(g => <span key={g}>{g}</span>)}</div><div className="detail-buttons"><button className="primary-play" onClick={() => play(1, 1)}><Play size={17} fill="currentColor"/>Play {isShow ? 'S1 · E1' : 'film'}</button><button className="outline-round" onClick={() => onSave(item, isShow ? 'tv' : 'movie')} aria-label="Save title">{saved ? <Check size={18}/> : <Plus size={19}/>}</button></div><div className="detail-extra">{details.tagline && <p className="tagline">“{details.tagline}”</p>}{cast && <p><span>STARRING</span>{cast}</p>}<p><span>RELEASED</span>{details.release_date || details.first_air_date || '—'}</p></div></div>
     {isShow && <section className="episodes-area"><div className="episodes-title"><div><p className="eyebrow">YOUR NEXT CHAPTER</p><h2>Episodes</h2></div><div className="season-select-wrap"><button className={`season-select ${seasonOpen ? 'open' : ''}`} onClick={() => setSeasonOpen(v => !v)}>Season {season}<ChevronDown size={15}/></button>{seasonOpen && <div className="season-menu">{Array.from({ length: seasonCount }, (_, i) => i + 1).map(n => <button className={season === n ? 'selected' : ''} key={n} onClick={() => { setSeason(n); setSeasonOpen(false); }}>{season === n && <Check size={13}/>}Season {n}</button>)}</div>}</div></div><div className="episode-grid">{episodes.length ? episodes.map(ep => <button className="episode-card" key={ep.id} onClick={() => play(season, ep.episode_number)}><div className="episode-image">{ep.still_path ? <img src={img(ep.still_path, 'w500')} alt=""/> : <div className="episode-placeholder"><Tv size={26}/></div>}<span className="episode-play"><Play size={17} fill="currentColor"/></span><small>{ep.runtime ? `${ep.runtime} min` : `EP ${String(ep.episode_number).padStart(2,'0')}`}</small></div><div className="episode-copy"><span>EPISODE {String(ep.episode_number).padStart(2, '0')}</span><h3>{ep.name}</h3><p>{ep.overview || 'The story continues…'}</p></div></button>) : <p className="episode-empty">{seasonInfo ? 'No episodes listed for this season.' : 'Loading episodes…'}</p>}</div></section>}
-    {!isShow && <div className="movie-detail-tail"><span><Clapperboard size={15}/> A feature picked for your evening</span><button className="tail-play" onClick={() => play(1,1)}><Play size={13} fill="currentColor"/> Start watching</button></div>}
+    {!isShow && <><div className="movie-detail-tail"><span><Clapperboard size={15}/> A feature picked for your evening</span><button className="tail-play" onClick={() => play(1,1)}><Play size={13} fill="currentColor"/> Start watching</button></div><MovieDownloads item={details}/></>}
   </main>;
 }
 
 function App() {
   const { film, series, trending, popular, anime, loading } = useBrowseData();
+  const [welcomeOpen, setWelcomeOpen] = useState(() => { try { return sessionStorage.getItem('verilabs:greeting-dismissed') !== 'yes'; } catch { return true; } });
   const [activeNav, setActiveNav] = useState('Discover');
   const [detail, setDetail] = useState(null);
   const [player, setPlayer] = useState(null);
@@ -156,6 +188,7 @@ function App() {
   const [heroLogo, setHeroLogo] = useState(null);
   const [toast, setToast] = useState('');
   const savedIds = useMemo(() => saved.map(x => x.id), [saved]);
+  const dismissWelcome = useCallback(() => { try { sessionStorage.setItem('verilabs:greeting-dismissed', 'yes'); } catch {} setWelcomeOpen(false); }, []);
   const togglesave = useCallback((item, type) => {
     setSaved(current => {
       const exists = current.some(x => x.id === item.id);
@@ -238,7 +271,7 @@ function App() {
     </>}
   </div></main>
   <footer className="site-footer"><a className="brand" href="#top" aria-label="Verilabs home"><svg className="brand-symbol" viewBox="0 0 40 48" aria-hidden="true"><path d="M20 2 39 45H1L20 2Z" fill="currentColor"/></svg></a><span>VERILABS · MOVIES & SERIES</span><div><button onClick={()=>goNav('Discover')}>DISCOVER</button><button onClick={()=>goNav('Movies')}>MOVIES</button><button onClick={()=>goNav('TV')}>TV</button><button onClick={()=>goNav('Anime')}>ANIME</button></div></footer>
-  {search&&<SearchOverlay onClose={()=>setSearch(false)} onOpen={open} savedIds={savedIds} onSave={togglesave} />}{player&&<PlayerModal player={player} onClose={()=>setPlayer(null)} />}{toast&&<div className="toast"><Check size={15}/>{toast}</div>}</div>;
+  {search&&<SearchOverlay onClose={()=>setSearch(false)} onOpen={open} savedIds={savedIds} onSave={togglesave} />}{player&&<PlayerModal player={player} onClose={()=>setPlayer(null)} />}{toast&&<div className="toast"><Check size={15}/>{toast}</div>}{welcomeOpen&&<WelcomeModal onDismiss={dismissWelcome}/>}</div>;
 }
 
 function PlayerModal({ player, onClose }) {
