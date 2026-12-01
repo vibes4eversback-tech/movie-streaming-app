@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, ArrowRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Compass, Film, Heart, Info, Menu, Play, Plus, Search, Sparkles, Star, Tv, Volume2, X } from 'lucide-react';
-import './styles.css';
+import { ArrowLeft, ArrowRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Compass, Film, Heart, Info, Menu, MessageCircle, MonitorPlay, Play, Plus, Search, Sparkles, Star, Tv, Users, Volume2, X } from 'lucide-react';
+import './remake.css';
 
 const API_KEY = 'fb7bb23f03b6994dafc674c074d01761';
 const API = 'https://api.themoviedb.org/3';
@@ -68,26 +68,27 @@ function useBrowseData() {
   return { ...data, loading };
 }
 
-function PosterCard({ item, type, onOpen, saved, onSave, index = 0 }) {
+function PosterCard({ item, type, onOpen, saved, onSave, index = 0, rank }) {
   const title = label(item);
   const poster = img(item.poster_path) || FALLBACK_POSTERS[index % FALLBACK_POSTERS.length];
   return <article className="poster-card" onClick={() => onOpen(item, type)} tabIndex="0" onKeyDown={e => e.key === 'Enter' && onOpen(item, type)}>
     <div className="poster-art"><img src={poster} alt={`${title} poster`} loading="lazy" onError={e => { e.currentTarget.src = FALLBACK_POSTERS[index % FALLBACK_POSTERS.length]; }} />
+      {rank && <span className="top-rank">{rank}</span>}
       <div className="poster-wash"><span className="poster-play"><Play size={19} fill="currentColor" /></span></div>
       <button className={`save-pill ${saved ? 'is-saved' : ''}`} aria-label={saved ? `Remove ${title} from saved` : `Save ${title}`} onClick={e => { e.stopPropagation(); onSave(item, type); }}>{saved ? <Check size={15} /> : <Plus size={15} />}</button>
       {item.vote_average > 0 && <span className="rating-pill"><Star size={10} fill="currentColor" />{item.vote_average.toFixed(1)}</span>}
+      {item.progress > 0 && <div className="watch-progress"><span style={{width:`${Math.min(item.progress,100)}%`}}/></div>}
     </div>
     <div className="poster-meta"><div><h3>{title}</h3><p>{year(item)} <span>·</span> {genres[item.genre_ids?.[0]] || (type === 'tv' ? 'Series' : 'Film')}</p></div><button className="tiny-arrow" aria-label={`Open ${title}`}><ArrowRight size={14} /></button></div>
   </article>;
 }
 
-function Carousel({ title, eyebrow, items = [], type = 'movie', onOpen, savedIds, onSave, actionLabel }) {
-  const [offset, setOffset] = useState(0);
+function Carousel({ title, eyebrow, items = [], type = 'movie', onOpen, savedIds, onSave, actionLabel, ranked = false, progressMode = false }) {
   const id = React.useId();
   if (!items.length) return null;
   const scroll = dir => document.getElementById(id)?.scrollBy({ left: dir * 680, behavior: 'smooth' });
-  return <section className="catalog-section"><div className="section-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div><div className="section-actions">{actionLabel && <button className="text-link" onClick={() => onOpen(null, 'all')}>{actionLabel}<ArrowRight size={14}/></button>}<button className="round-arrow" aria-label={`Scroll ${title} left`} onClick={() => scroll(-1)}><ChevronLeft size={17}/></button><button className="round-arrow" aria-label={`Scroll ${title} right`} onClick={() => scroll(1)}><ChevronRight size={17}/></button></div></div>
-    <div className="poster-track" id={id}>{items.map((item, index) => <PosterCard key={`${type}-${item.id}`} item={item} index={index} type={item.media_type || type} onOpen={onOpen} saved={savedIds.includes(item.id)} onSave={onSave}/>)}</div></section>;
+  return <section className={`catalog-section ${ranked ? 'ranked-section' : ''}`}><div className="section-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div><div className="section-actions">{actionLabel && <button className="text-link" onClick={() => onOpen(null, 'all')}>{actionLabel}<ArrowRight size={14}/></button>}<button className="round-arrow" aria-label={`Scroll ${title} left`} onClick={() => scroll(-1)}><ChevronLeft size={17}/></button><button className="round-arrow" aria-label={`Scroll ${title} right`} onClick={() => scroll(1)}><ChevronRight size={17}/></button></div></div>
+    <div className={`poster-track ${ranked ? 'ranked-track' : ''} ${progressMode ? 'progress-track' : ''}`} id={id}>{items.map((item, index) => <PosterCard key={`${type}-${item.id}`} item={item} index={index} rank={ranked ? String(index + 1).padStart(2, '0') : null} type={item.media_type || type} onOpen={onOpen} saved={savedIds.includes(item.id)} onSave={onSave}/>)}</div></section>;
 }
 
 function SearchOverlay({ onClose, onOpen, savedIds, onSave }) {
@@ -136,6 +137,7 @@ function App() {
   const [saved, setSaved] = useState(savedRead);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [hero, setHero] = useState(0);
+  const [heroLogo, setHeroLogo] = useState(null);
   const [toast, setToast] = useState('');
   const savedIds = useMemo(() => saved.map(x => x.id), [saved]);
   const togglesave = useCallback((item, type) => {
@@ -148,36 +150,87 @@ function App() {
       return updated;
     });
   }, []);
-  const open = useCallback((item, type) => { if (type === 'all') { setActiveNav('Films'); return; } if (!item) return; setDetail({ item, type: type === 'tv' ? 'tv' : 'movie' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }, []);
+  const open = useCallback((item, type) => { if (type === 'all') { setActiveNav('Movies'); return; } if (!item) return; setDetail({ item, type: type === 'tv' ? 'tv' : 'movie' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }, []);
   const closeDetail = useCallback(() => { setDetail(null); setActiveNav('Discover'); }, []);
   const startPlayer = useCallback((item, type, season = 1, episode = 1) => { setPlayer({ item, type, season, episode }); }, []);
-  const featured = trending[hero % Math.max(trending.length, 1)] || fallbackMovies[0];
+  const slides = trending.length ? trending.filter(x => x.backdrop_path).slice(0, 6) : fallbackMovies;
+  const featured = slides[hero % Math.max(slides.length, 1)] || fallbackMovies[0];
   const featuredType = featured.media_type === 'tv' ? 'tv' : 'movie';
   const savedItems = useMemo(() => saved.map(x => ({ ...x, media_type: x.type })), [saved]);
-  const nav = ['Discover', 'Films', 'Series', 'My List'];
-  const goNav = key => { setActiveNav(key); setMobileMenu(false); if (key !== 'Discover') setDetail(null); setTimeout(() => { if (key === 'My List') document.getElementById('my-list')?.scrollIntoView({ behavior: 'smooth' }); else document.getElementById(key === 'Series' ? 'series-row' : 'films-row')?.scrollIntoView({ behavior: 'smooth' }); }, 20); };
+  const allMovies = film.length ? film : fallbackMovies;
+  const allSeries = series.length ? series : trending.filter(x => x.media_type === 'tv');
+  const allTitles = [...trending, ...allMovies, ...allSeries];
+  const animeTitles = allTitles.filter(x => x.genre_ids?.includes(16));
+  const nav = ['Discover', 'Movies', 'TV', 'Anime', 'Watch Parties'];
+  const goNav = key => {
+    setMobileMenu(false);
+    if (key === 'Watch Parties') { setToast('Watch parties are coming soon'); setTimeout(() => setToast(''), 2400); return; }
+    setActiveNav(key); setDetail(null);
+    const target = key === 'Discover' ? 'top' : key === 'My List' ? 'my-list' : key === 'TV' ? 'tv-row' : key === 'Anime' ? 'anime-row' : 'movies-row';
+    setTimeout(() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth' }), 20);
+  };
+  useEffect(() => {
+    let active = true;
+    const endpoint = `/${featuredType}/${featured.id}/images`;
+    tmdb(endpoint, { include_image_language: 'en,null' }).then(data => {
+      const logo = data.logos?.find(x => x.iso_639_1 === 'en') || data.logos?.[0];
+      if (active) setHeroLogo(logo ? img(logo.file_path, 'w500') : null);
+    }).catch(() => active && setHeroLogo(null));
+    return () => { active = false; };
+  }, [featured.id, featuredType]);
+  useEffect(() => { if (slides.length < 2) return; const timer = setInterval(() => setHero(value => (value + 1) % Math.min(slides.length, 6)), 8500); return () => clearInterval(timer); }, [slides.length]);
   useEffect(() => { const handle = e => { if (e.key === 'Escape') { setSearch(false); setPlayer(null); setMobileMenu(false); } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch(true); } }; window.addEventListener('keydown', handle); return () => window.removeEventListener('keydown', handle); }, []);
   useEffect(() => { const listener = e => { if (e.origin !== 'https://vidora.ac') return; if (e.data?.type === 'MEDIA_DATA' && e.data.data) { try { const existing = JSON.parse(localStorage.getItem('afterglow:progress') || '{}'); existing[e.data.data.id] = e.data.data; localStorage.setItem('afterglow:progress', JSON.stringify(existing)); } catch {} } }; window.addEventListener('message', listener); return () => window.removeEventListener('message', listener); }, []);
 
   if (detail) return <><DetailPage item={detail.item} type={detail.type} onBack={closeDetail} onPlay={startPlayer} saved={savedIds.includes(detail.item.id)} onSave={togglesave}/>{player && <PlayerModal player={player} onClose={() => setPlayer(null)}/>}</>;
-  const showingSeries = activeNav === 'Series';
-  return <div className="app-shell"><header className="site-header"><a className="brand" href="#top" onClick={e => { e.preventDefault(); goNav('Discover'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>afterglow<span>®</span></a><nav className={`main-nav ${mobileMenu ? 'mobile-open' : ''}`}>{nav.map((item, i) => <button key={item} className={`${activeNav === item ? 'active' : ''} ${i === 3 ? 'nav-list' : ''}`} onClick={() => goNav(item)}>{item === 'My List' && <Bookmark size={13} />}{item}{item === 'My List' && saved.length > 0 && <span className="nav-count">{saved.length}</span>}</button>)}</nav><div className="header-tools"><button className="search-trigger" onClick={() => setSearch(true)} aria-label="Search"><Search size={16}/><span>Search</span><kbd>⌘ K</kbd></button><span className="header-divider"/><button className="avatar" aria-label="Guest profile">m</button><button className="mobile-menu" aria-label="Toggle menu" onClick={() => setMobileMenu(x => !x)}>{mobileMenu ? <X size={21}/> : <Menu size={21}/>}</button></div></header>
-    <main id="top"><section className="hero-section"><div className="hero-image" style={{ backgroundImage: `linear-gradient(90deg,rgba(16,16,15,.97) 2%,rgba(16,16,15,.82) 37%,rgba(16,16,15,.25) 72%,rgba(16,16,15,.06) 100%),linear-gradient(0deg,#10100f 0%,rgba(16,16,15,.2) 29%,transparent 62%),url('${img(featured.backdrop_path, 'original') || FALLBACK_BACKDROPS[hero % FALLBACK_BACKDROPS.length]}')` }} key={featured.id}/><div className="hero-content"><div className="hero-topline"><span className="live-dot"/>YOUR FRONT ROW SEAT<span className="topline-asterisk">✳</span><span>ISSUE 001 / 2026</span></div><div className="hero-copy"><p className="eyebrow"><Sparkles size={13}/> EDITOR’S PICK <span>·</span> {featuredType === 'tv' ? 'SERIES' : 'FILM'}</p><h1>{label(featured)}</h1><div className="hero-details"><span><Star size={13} fill="currentColor"/>{featured.vote_average?.toFixed(1) || '8.4'}</span><span>{year(featured) || '2024'}</span><span>{genres[featured.genre_ids?.[0]] || 'Drama'}</span><span className="age-rating">16+</span></div><p className="hero-description">{featured.overview || 'Discover a story made to stay with you. Make tonight a little more cinematic.'}</p><div className="hero-buttons"><button className="primary-play" onClick={() => startPlayer(featured, featuredType, 1, 1)}><Play size={16} fill="currentColor"/>Play {featuredType === 'tv' ? 'S1 · E1' : 'now'}</button><button className="secondary-info" onClick={() => open(featured, featuredType)}><Info size={17}/> More info</button><button className={`hero-save ${savedIds.includes(featured.id) ? 'active' : ''}`} aria-label="Add to your list" onClick={() => togglesave(featured, featuredType)}>{savedIds.includes(featured.id) ? <Check size={17}/> : <Plus size={18}/>}</button></div></div><div className="hero-foot"><div className="carousel-count"><b>{String(hero + 1).padStart(2, '0')}</b><span></span>{String(Math.min(trending.length || fallbackMovies.length, 99)).padStart(2, '0')}</div><div className="hero-dots">{trending.slice(0, 5).map((x, i) => <button aria-label={`Show ${label(x)}`} className={i === hero ? 'selected' : ''} key={x.id} onClick={() => setHero(i)}/>)}</div><div className="hero-arrows"><button aria-label="Previous featured title" onClick={() => setHero(x => (x - 1 + Math.min(trending.length, 5)) % Math.min(trending.length, 5))}><ArrowLeft size={16}/></button><button aria-label="Next featured title" onClick={() => setHero(x => (x + 1) % Math.min(trending.length, 5))}><ArrowRight size={16}/></button></div><span className="hero-note">MADE FOR YOUR NEXT MOVIE NIGHT <span>↗</span></span></div></div><div className="hero-index"><span>01</span> — NOW SHOWING</div></section>
-      <div className="content-wrap"><div className="catalog-intro"><div><p className="eyebrow">A LITTLE LESS SCROLLING, A LOT MORE FEELING</p><h2>Find your <span>kind</span> of story.</h2></div><button className="surprise-button" onClick={() => { const choices = trending.length ? trending : fallbackMovies; open(choices[Math.floor(Math.random() * choices.length)], 'movie'); }}><Sparkles size={15}/>Surprise me <ArrowRight size={14}/></button></div>
-        {(activeNav === 'Discover' || activeNav === 'Films') && <><Carousel eyebrow="THE TALK OF TONIGHT" title="Trending now" items={trending} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/><div className="editorial-banner"><div className="editorial-mark">a<span>®</span></div><div><p className="eyebrow">A GOOD NIGHT, WELL SPENT</p><h3>Some stories stay<br/>with you.</h3></div><p className="editorial-note">A carefully chosen collection<br/>of worlds worth wandering into.</p><span className="editorial-star">✳</span></div><div id="films-row"><Carousel eyebrow="LIGHTS DOWN, FEELINGS UP" title="Films for the feeling" items={film.length ? film : fallbackMovies} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div><Carousel eyebrow="THE SERIES EDIT" title="One more episode" items={series} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave}/><Carousel eyebrow="CULTURE, CURATED" title="The ones you'll talk about" items={popular} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/></>}
-        {activeNav === 'Series' && <div id="series-row"><Carousel eyebrow="YOUR NEXT FAVORITE WORLD" title="Series to settle into" items={series.length ? series : trending.filter(x => x.media_type === 'tv')} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave}/><Carousel eyebrow="A LITTLE DRAMA, A LOT OF HEART" title="The episode goes on" items={trending.filter(x => x.media_type === 'tv')} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
-        {activeNav === 'My List' && <div id="my-list"><Carousel eyebrow="YOUR SAVED STORIES" title="Your list" items={savedItems} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/>{!savedItems.length && <div className="empty-list"><Bookmark size={24}/><h3>A little room for a good story.</h3><p>Save a film or series and it will be waiting here.</p></div>}</div>}
-        {loading && <div className="loading-indicator"><span/><span/><span/>Curating your cinema</div>}
-        <div className="newsletter"><div className="newsletter-icon"><Volume2 size={18}/></div><div><p className="eyebrow">A NOTE FROM THE PROJECTION BOOTH</p><h3>Stay for the good stuff.</h3><p>Fresh picks, stories, and a little movie magic in your inbox.</p></div><form onSubmit={e => { e.preventDefault(); setToast('You’re on the list ✨'); e.currentTarget.reset(); setTimeout(() => setToast(''), 2500); }}><input type="email" placeholder="Your email address" aria-label="Your email address" required/><button aria-label="Subscribe"><ArrowRight size={17}/></button></form><span className="newsletter-flower">✳</span></div>
-      </div></main><footer className="site-footer"><a className="brand" href="#top">afterglow<span>®</span></a><span>A GOOD STORY, WELL TOLD. © 2026</span><div><a href="#top">ABOUT</a><a href="#top">CONTACT</a><a href="#top">THE FINE PRINT</a></div><span className="footer-love">MADE FOR MOVIE PEOPLE <Heart size={12}/></span></footer>
-      {search && <SearchOverlay onClose={() => setSearch(false)} onOpen={open} savedIds={savedIds} onSave={togglesave} />}{player && <PlayerModal player={player} onClose={() => setPlayer(null)} />}{toast && <div className="toast"><Check size={15}/>{toast}</div>}</div>;
+  const movieType = featuredType;
+  const topMovies = popular.length ? popular.slice(0, 10) : allMovies.slice(0, 10);
+  const topShows = allSeries.slice(0, 10);
+  const progress = (() => { try { return Object.values(JSON.parse(localStorage.getItem('afterglow:progress') || '{}')); } catch { return []; } })();
+  const continueItems = progress.length ? progress.map(p => ({ id:p.id, title:p.title, name:p.title, poster_path:p.poster_path, backdrop_path:p.backdrop_path, vote_average:0, media_type:p.type === 'tv' ? 'tv' : 'movie', progress:p.progress?.watched && p.progress?.duration ? Math.round(p.progress.watched / p.progress.duration * 100) : 0 })) : trending.slice(0, 10);
+  const categories = [{id:16,title:'Animation'},{id:28,title:'Action'},{id:35,title:'Comedy'},{id:27,title:'Horror'},{id:878,title:'Sci-Fi'}];
+  const showAll = activeNav === 'Discover';
+  const navItems = [
+    ['Discover', <Compass size={18}/>], ['Movies', <Film size={18}/>], ['TV', <Tv size={18}/>],
+    ['Anime', <Sparkles size={18}/>], ['Watch Parties', <Users size={18}/>],
+  ];
+  const changeHero = dir => setHero(value => (value + dir + Math.min(slides.length, 6)) % Math.min(slides.length, 6));
+  return <div className="app-shell"><header className={`site-header ${mobileMenu ? 'nav-open' : ''}`}>
+    <a className="brand" href="#top" aria-label="Afterglow home" onClick={e => { e.preventDefault(); goNav('Discover'); window.scrollTo({top:0,behavior:'smooth'}); }}><svg className="brand-symbol" viewBox="0 0 40 48" aria-hidden="true"><path d="M20 2 39 45H1L20 2Z" fill="currentColor"/><path d="M9 31c7-2 15-2 22 0M13 36c5-1 9-1 14 0" fill="none" stroke="#061018" strokeWidth="2.5"/></svg></a>
+    <nav className={`main-nav ${mobileMenu ? 'mobile-open' : ''}`}>{navItems.map(([item, icon]) => <button key={item} className={activeNav === item ? 'active' : ''} onClick={() => goNav(item)}>{icon}<span>{item}</span></button>)}</nav>
+    <div className="header-tools"><button className="apps-trigger" aria-label="Get the apps" title="Get the apps"><MonitorPlay size={20}/></button><button className="discord-trigger" aria-label="Join our community" title="Community"><MessageCircle size={19}/></button><button className="search-trigger" onClick={() => setSearch(true)} aria-label="Search"><Search size={22}/></button><button className="list-shortcut" onClick={() => goNav('My List')} aria-label="My list"><Bookmark size={18}/></button><button className="guest-button"><span className="guest-avatar">G</span><span>Guest</span><ChevronDown size={17}/></button><button className="mobile-menu" aria-label="Toggle menu" onClick={() => setMobileMenu(x => !x)}>{mobileMenu ? <X size={21}/> : <Menu size={21}/>}</button></div>
+  </header>
+  <main id="top"><section className="hero-section" onMouseEnter={() => {}} key={featured.id}>
+    <div className="hero-image" style={{backgroundImage:`linear-gradient(90deg,rgba(3,12,17,.78) 0%,rgba(3,12,17,.43) 38%,rgba(3,12,17,.04) 82%),linear-gradient(0deg,#07171d 0%,rgba(5,19,24,.52) 18%,transparent 62%),url('${img(featured.backdrop_path,'original') || FALLBACK_BACKDROPS[hero % FALLBACK_BACKDROPS.length]}')`}}/>
+    <div className="hero-content"><div className="hero-copy"><div className="hero-title-lockup">{heroLogo ? <img className="hero-logo" src={heroLogo} alt={label(featured)}/> : <h1>{label(featured)}</h1>}</div>
+      <div className="hero-details"><span className="score-ring">{featured.vote_average?.toFixed(1) || '0.0'}</span><i/> <span>{year(featured) || '2026'}</span><i/> <span>{(featured.genre_ids || []).slice(0,2).map(id=>genres[id]).filter(Boolean).join(' / ') || 'Science Fiction / Action'}</span><span className="age-rating">PG-13</span></div>
+      <p className="hero-description">{featured.overview || 'A new adventure is waiting. Discover the stories everyone will be talking about.'}</p>
+      <div className="hero-buttons"><button className="primary-play" onClick={() => startPlayer(featured,movieType,1,1)}><Play size={18} fill="currentColor"/>Play</button><button className="secondary-info" onClick={() => open(featured,movieType)}><Info size={19}/>More Info</button></div>
+    </div></div><div className="hero-pagination" aria-label="Featured titles">{slides.slice(0,6).map((x,i)=><button key={x.id} aria-label={`Show ${label(x)}`} className={i===hero?'selected':''} onClick={()=>setHero(i)}/>)}</div>
+    <div className="hero-side-controls"><button aria-label="Previous featured title" onClick={()=>changeHero(-1)}><ChevronLeft size={20}/></button><button aria-label="Next featured title" onClick={()=>changeHero(1)}><ChevronRight size={20}/></button></div>
+  </section>
+  <div className="browse-content">
+    {activeNav==='My List' ? <section id="my-list"><Carousel title="My List" items={savedItems} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/>{!savedItems.length&&<div className="empty-list"><Bookmark size={26}/><h3>Your saved titles appear here.</h3><p>Choose a movie or show and add it to your list.</p></div>}</section> : <>
+      {showAll && <Carousel title="Continue Watching" items={continueItems} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave} progressMode/>}
+      {(showAll || activeNav==='TV') && <Carousel title="Top 10 TV Shows Today" items={topShows} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave} ranked/>}
+      {(showAll || activeNav==='Movies') && <Carousel title="Top 10 Movies Today" items={topMovies} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave} ranked/>}
+      {(showAll || activeNav==='Movies' || activeNav==='TV') && <Carousel title="What's Trending" items={trending} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/>}
+      {(showAll || activeNav==='TV') && <div id="tv-row"><Carousel title="Popular Shows" items={allSeries} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
+      {(showAll || activeNav==='Movies') && <div id="movies-row"><Carousel title="Popular Movies" items={allMovies} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/><Carousel title="In Cinemas" items={film} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
+      {(showAll || activeNav==='Anime') && <div id="anime-row"><Carousel title="Anime" items={animeTitles.length ? animeTitles : allSeries.filter(x=>x.genre_ids?.includes(16))} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
+      {showAll && categories.map(cat => <Carousel key={cat.id} title={cat.title} items={allTitles.filter(x=>x.genre_ids?.includes(cat.id))} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/>)}
+      {loading && <div className="loading-indicator"><span/><span/><span/>Loading titles</div>}
+    </>}
+  </div></main>
+  <footer className="site-footer"><a className="brand" href="#top" aria-label="Afterglow home"><svg className="brand-symbol" viewBox="0 0 40 48" aria-hidden="true"><path d="M20 2 39 45H1L20 2Z" fill="currentColor"/></svg></a><span>AFTERGLOW · MOVIES & SERIES</span><div><button onClick={()=>goNav('Discover')}>DISCOVER</button><button onClick={()=>goNav('Movies')}>MOVIES</button><button onClick={()=>goNav('TV')}>TV</button><button onClick={()=>goNav('Anime')}>ANIME</button></div></footer>
+  {search&&<SearchOverlay onClose={()=>setSearch(false)} onOpen={open} savedIds={savedIds} onSave={togglesave} />}{player&&<PlayerModal player={player} onClose={()=>setPlayer(null)} />}{toast&&<div className="toast"><Check size={15}/>{toast}</div>}</div>;
 }
 
 function PlayerModal({ player, onClose }) {
   const { item, type, season, episode } = player;
   const isShow = type === 'tv';
   const path = isShow ? `tv/${item.id}/${season}/${episode}` : `movie/${item.id}`;
-  const params = new URLSearchParams({ primaryColor: 'd5ff74', secondaryColor: '283018', iconColor: 'f0f0e8', title: 'true', poster: 'true', autoplay: 'true', ...(isShow ? { nextbutton: 'true' } : {}) });
+  const params = new URLSearchParams({ primaryColor: '36D8EB', secondaryColor: '09252C', iconColor: 'F1F7F8', title: 'true', poster: 'true', autoplay: 'true', ...(isShow ? { nextbutton: 'true' } : {}) });
   const src = `https://vidora.ac/${path}?${params.toString()}`;
   return <div className="player-backdrop" onClick={onClose}><section className="player-dialog" onClick={e => e.stopPropagation()}><div className="player-top"><button onClick={onClose}><X size={19}/><span>Close</span></button><div><span className="player-kicker">NOW PLAYING</span><strong>{label(item)}{isShow && <small> · S{season} E{episode}</small>}</strong></div><span className="player-quality">AFTERGLOW <span>●</span></span></div><div className="player-frame"><iframe title={`Watch ${label(item)}`} src={src} allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="origin"/></div><div className="player-bottom"><span><span className="player-live-dot"/> SETTLE IN. YOUR FILM IS READY.</span><span>IF PLAYBACK TAKES A MOMENT, GIVE IT A SECOND.</span></div></section></div>;
 }
