@@ -244,10 +244,13 @@ function App() {
 function PlayerModal({ player, onClose }) {
   const { item, type, season, episode } = player;
   const isShow = type === 'tv';
+  const [provider, setProvider] = useState('vidora');
   const path = isShow ? `tv/${item.id}/${season}/${episode}` : `movie/${item.id}`;
   const params = new URLSearchParams({ primaryColor: '36D8EB', secondaryColor: '09252C', iconColor: 'F1F7F8', title: 'true', poster: 'true', autoplay: 'true', ...(isShow ? { nextbutton: 'true' } : {}) });
-  const src = `https://vidora.ac/${path}?${params.toString()}`;
-  return <div className="player-backdrop" onClick={onClose}><section className="player-dialog" onClick={e => e.stopPropagation()}><div className="player-top"><button onClick={onClose}><X size={19}/><span>Close</span></button><div><span className="player-kicker">NOW PLAYING</span><strong>{label(item)}{isShow && <small> · S{season} E{episode}</small>}</strong></div><span className="player-quality">AFTERGLOW <span>●</span></span></div><div className="player-frame"><iframe title={`Watch ${label(item)}`} src={src} allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="origin"/></div><div className="player-bottom"><span><span className="player-live-dot"/> SETTLE IN. YOUR FILM IS READY.</span><span>IF PLAYBACK TAKES A MOMENT, GIVE IT A SECOND.</span></div></section></div>;
+  const src = provider === 'vidcore'
+    ? `https://vidcore.org/embed/${path}`
+    : `https://vidora.ac/${path}?${params.toString()}`;
+  return <div className="player-backdrop player-fullpage" onClick={onClose}><section className="player-dialog" onClick={e => e.stopPropagation()}><div className="player-top"><button onClick={onClose}><ArrowLeft size={19}/><span>Back</span></button><div><span className="player-kicker">NOW PLAYING</span><strong>{label(item)}{isShow && <small> · S{season} E{episode}</small>}</strong></div><div className="provider-switch" aria-label="Choose playback provider"><button className={provider==='vidora'?'selected':''} onClick={() => setProvider('vidora')}>Vidora</button><button className={provider==='vidcore'?'selected':''} onClick={() => setProvider('vidcore')}>Vidcore</button></div></div><div className="player-frame"><iframe key={src} title={`Watch ${label(item)}`} src={src} allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="origin"/></div><div className="player-bottom"><span><span className="player-live-dot"/> NOW PLAYING ON {provider.toUpperCase()}</span><span>{isShow ? `SEASON ${season} · EPISODE ${episode}` : 'ENJOY THE MOVIE'}</span></div></section></div>;
 }
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);
