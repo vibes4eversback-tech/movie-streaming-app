@@ -32,6 +32,19 @@ const fallbackMovies = [
 ];
 const genres = { 28:'Action', 12:'Adventure', 16:'Animation', 18:'Drama', 27:'Horror', 35:'Comedy', 36:'History', 53:'Thriller', 80:'Crime', 878:'Sci-Fi', 10749:'Romance', 14:'Fantasy', 99:'Documentary', 9648:'Mystery', 10751:'Family' };
 const label = (item) => item?.title || item?.name || 'Untitled';
+const titleKey = (item) => label(item).normalize('NFKD').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const uniqueTitles = (items = [], fallbackType = 'movie') => {
+  const seen = new Set();
+  return items.filter(item => {
+    const type = item.media_type || fallbackType;
+    const key = `${type}:${item.id}:${titleKey(item)}`;
+    const nameKey = `${type}:${titleKey(item)}`;
+    if (seen.has(key) || seen.has(nameKey)) return false;
+    seen.add(key);
+    seen.add(nameKey);
+    return true;
+  });
+};
 const year = (item) => (item?.release_date || item?.first_air_date || '').slice(0, 4);
 const img = (path, size = 'w500') => path ? `${IMG}${size}${path}` : null;
 const savedRead = () => { try { return JSON.parse(localStorage.getItem('afterglow:saved') || '[]'); } catch { return []; } };
@@ -70,9 +83,9 @@ function useBrowseData() {
 
 function PosterCard({ item, type, onOpen, saved, onSave, index = 0, rank }) {
   const title = label(item);
-  const poster = img(item.poster_path) || FALLBACK_POSTERS[index % FALLBACK_POSTERS.length];
+  const poster = img(item.poster_path);
   return <article className="poster-card" onClick={() => onOpen(item, type)} tabIndex="0" onKeyDown={e => e.key === 'Enter' && onOpen(item, type)}>
-    <div className="poster-art"><img src={poster} alt={`${title} poster`} loading="lazy" onError={e => { e.currentTarget.src = FALLBACK_POSTERS[index % FALLBACK_POSTERS.length]; }} />
+    <div className="poster-art">{poster ? <img src={poster} alt={`${title} poster`} loading="lazy" onError={e => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling?.classList.add('is-visible'); }} /> : null}<div className={`poster-placeholder ${poster ? '' : 'is-visible'}`}><span>{title.slice(0,1).toLocaleUpperCase()}</span><small>{title}</small></div>
       {rank && <span className="top-rank">{rank}</span>}
       <div className="poster-wash"><span className="poster-play"><Play size={19} fill="currentColor" /></span></div>
       <button className={`save-pill ${saved ? 'is-saved' : ''}`} aria-label={saved ? `Remove ${title} from saved` : `Save ${title}`} onClick={e => { e.stopPropagation(); onSave(item, type); }}>{saved ? <Check size={15} /> : <Plus size={15} />}</button>
@@ -85,10 +98,11 @@ function PosterCard({ item, type, onOpen, saved, onSave, index = 0, rank }) {
 
 function Carousel({ title, eyebrow, items = [], type = 'movie', onOpen, savedIds, onSave, actionLabel, ranked = false, progressMode = false }) {
   const id = React.useId();
-  if (!items.length) return null;
+  const uniqueItems = uniqueTitles(items, type);
+  if (!uniqueItems.length) return null;
   const scroll = dir => document.getElementById(id)?.scrollBy({ left: dir * 680, behavior: 'smooth' });
   return <section className={`catalog-section ${ranked ? 'ranked-section' : ''}`}><div className="section-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div><div className="section-actions">{actionLabel && <button className="text-link" onClick={() => onOpen(null, 'all')}>{actionLabel}<ArrowRight size={14}/></button>}<button className="round-arrow" aria-label={`Scroll ${title} left`} onClick={() => scroll(-1)}><ChevronLeft size={17}/></button><button className="round-arrow" aria-label={`Scroll ${title} right`} onClick={() => scroll(1)}><ChevronRight size={17}/></button></div></div>
-    <div className={`poster-track ${ranked ? 'ranked-track' : ''} ${progressMode ? 'progress-track' : ''}`} id={id}>{items.map((item, index) => <PosterCard key={`${type}-${item.id}`} item={item} index={index} rank={ranked ? String(index + 1).padStart(2, '0') : null} type={item.media_type || type} onOpen={onOpen} saved={savedIds.includes(item.id)} onSave={onSave}/>)}</div></section>;
+    <div className={`poster-track ${ranked ? 'ranked-track' : ''} ${progressMode ? 'progress-track' : ''}`} id={id}>{uniqueItems.map((item, index) => <PosterCard key={`${item.media_type || type}-${item.id}-${titleKey(item)}`} item={item} index={index} rank={ranked ? String(index + 1).padStart(2, '0') : null} type={item.media_type || type} onOpen={onOpen} saved={savedIds.includes(item.id)} onSave={onSave}/>)}</div></section>;
 }
 
 function SearchOverlay({ onClose, onOpen, savedIds, onSave }) {
@@ -159,7 +173,7 @@ function App() {
   const savedItems = useMemo(() => saved.map(x => ({ ...x, media_type: x.type })), [saved]);
   const allMovies = film.length ? film : fallbackMovies;
   const allSeries = series.length ? series : trending.filter(x => x.media_type === 'tv');
-  const allTitles = [...trending, ...allMovies, ...allSeries];
+  const allTitles = uniqueTitles([...trending, ...allMovies.map(x => ({ ...x, media_type: 'movie' })), ...allSeries.map(x => ({ ...x, media_type: 'tv' }))]);
   const animeTitles = allTitles.filter(x => x.genre_ids?.includes(16));
   const nav = ['Discover', 'Movies', 'TV', 'Anime', 'Watch Parties'];
   const goNav = key => {
@@ -216,7 +230,7 @@ function App() {
       {(showAll || activeNav==='Movies') && <Carousel title="Top 10 Movies Today" items={topMovies} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave} ranked/>}
       {(showAll || activeNav==='Movies' || activeNav==='TV') && <Carousel title="What's Trending" items={trending} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/>}
       {(showAll || activeNav==='TV') && <div id="tv-row"><Carousel title="Popular Shows" items={allSeries} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
-      {(showAll || activeNav==='Movies') && <div id="movies-row"><Carousel title="Popular Movies" items={allMovies} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/><Carousel title="In Cinemas" items={film} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
+      {(showAll || activeNav==='Movies') && <div id="movies-row"><Carousel title="Popular Movies" items={popular.length ? popular : allMovies} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/><Carousel title="In Cinemas" items={film} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
       {(showAll || activeNav==='Anime') && <div id="anime-row"><Carousel title="Anime" items={animeTitles.length ? animeTitles : allSeries.filter(x=>x.genre_ids?.includes(16))} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
       {showAll && categories.map(cat => <Carousel key={cat.id} title={cat.title} items={allTitles.filter(x=>x.genre_ids?.includes(cat.id))} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/>)}
       {loading && <div className="loading-indicator"><span/><span/><span/>Loading titles</div>}
