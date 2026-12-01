@@ -57,7 +57,7 @@ async function tmdb(path, params = {}) {
 }
 
 function useBrowseData() {
-  const [data, setData] = useState({ film: fallbackMovies, series: [], trending: [], popular: [] });
+  const [data, setData] = useState({ film: fallbackMovies, series: [], trending: [], popular: [], anime: [] });
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let alive = true;
@@ -66,6 +66,7 @@ function useBrowseData() {
       tmdb('/movie/now_playing', { page: 1 }),
       tmdb('/tv/top_rated', { page: 1 }),
       tmdb('/movie/top_rated', { page: 1 }),
+      tmdb('/discover/tv', { with_genres: '16', with_origin_country: 'JP', with_original_language: 'ja', sort_by: 'popularity.desc', page: 1 }),
     ]).then((results) => {
       if (!alive) return;
       const get = (n) => results[n].status === 'fulfilled' ? results[n].value.results || [] : [];
@@ -73,7 +74,8 @@ function useBrowseData() {
       const films = get(1);
       const shows = get(2);
       const rated = get(3);
-      setData({ film: films.length ? films : fallbackMovies, series: shows, trending: trending.length ? trending : [...fallbackMovies, ...shows], popular: rated.length ? rated : fallbackMovies });
+      const anime = get(4).map(show => ({ ...show, media_type: 'tv' }));
+      setData({ film: films.length ? films : fallbackMovies, series: shows, trending: trending.length ? trending : [...fallbackMovies, ...shows], popular: rated.length ? rated : fallbackMovies, anime });
       setLoading(false);
     });
     return () => { alive = false; };
@@ -143,7 +145,7 @@ function DetailPage({ item, type, onBack, onPlay, saved, onSave }) {
 }
 
 function App() {
-  const { film, series, trending, popular, loading } = useBrowseData();
+  const { film, series, trending, popular, anime, loading } = useBrowseData();
   const [activeNav, setActiveNav] = useState('Discover');
   const [detail, setDetail] = useState(null);
   const [player, setPlayer] = useState(null);
@@ -174,7 +176,6 @@ function App() {
   const allMovies = film.length ? film : fallbackMovies;
   const allSeries = series.length ? series : trending.filter(x => x.media_type === 'tv');
   const allTitles = uniqueTitles([...trending, ...allMovies.map(x => ({ ...x, media_type: 'movie' })), ...allSeries.map(x => ({ ...x, media_type: 'tv' }))]);
-  const animeTitles = allTitles.filter(x => x.genre_ids?.includes(16));
   const nav = ['Discover', 'Movies', 'TV', 'Anime', 'Watch Parties'];
   const goNav = key => {
     setMobileMenu(false);
@@ -231,7 +232,7 @@ function App() {
       {(showAll || activeNav==='Movies' || activeNav==='TV') && <Carousel title="What's Trending" items={trending} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/>}
       {(showAll || activeNav==='TV') && <div id="tv-row"><Carousel title="Popular Shows" items={allSeries} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
       {(showAll || activeNav==='Movies') && <div id="movies-row"><Carousel title="Popular Movies" items={popular.length ? popular : allMovies} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/><Carousel title="In Cinemas" items={film} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
-      {(showAll || activeNav==='Anime') && <div id="anime-row"><Carousel title="Anime" items={animeTitles.length ? animeTitles : allSeries.filter(x=>x.genre_ids?.includes(16))} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
+      {(showAll || activeNav==='Anime') && <div id="anime-row"><Carousel title="Anime" items={anime} type="tv" onOpen={open} savedIds={savedIds} onSave={togglesave}/></div>}
       {showAll && categories.map(cat => <Carousel key={cat.id} title={cat.title} items={allTitles.filter(x=>x.genre_ids?.includes(cat.id))} type="movie" onOpen={open} savedIds={savedIds} onSave={togglesave}/>)}
       {loading && <div className="loading-indicator"><span/><span/><span/>Loading titles</div>}
     </>}
